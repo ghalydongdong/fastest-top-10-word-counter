@@ -1,7 +1,11 @@
 // Fastest Top-10 Word Counter — make.fun bounty entry (entrypoint: main.ts, node22).
 //
-// Spec (from the bounty brief):
-//   - Read the whole text from stdin.
+// Spec (from the bounty brief + RULES.txt — the file interface OVERRIDES stdin/stdout):
+//   - Read the case text from /input/<id>.in (the only file in /input) and write the
+//     answer to /output/<id>.out. Standard input is closed and standard output is not
+//     read on the grader, so stdin/stdout must NOT be used there. (Local stdin/stdout
+//     mode is kept only as a fallback when /input holds no .in file, so local tests
+//     keep working.)
 //   - A word is a maximal run of ASCII letters a-z / A-Z; every other byte is a separator.
 //   - Words are compared case-insensitively and printed in lower case.
 //   - Print up to 10 lines `word count`, sorted by count desc, ties by word asc (byte order).
@@ -28,10 +32,26 @@
 //   - CPU time is what is graded, so there are no dependencies, no async work and no
 //     output until the single final write.
 
-const { readFileSync, writeSync } = require("node:fs");
+const { readFileSync, writeSync, readdirSync, mkdirSync, writeFileSync } = require("node:fs");
 
-const buf: Buffer = readFileSync(0);
+// Grader interface (RULES.txt): read /input/<id>.in, write /output/<id>.out.
+// Fall back to stdin/stdout only when /input holds no .in file (local testing).
+let buf: Buffer;
+let outPath: string | null = null;
+try {
+  const files = readdirSync("/input").filter((f: string) => f.endsWith(".in"));
+  if (files.length === 1) {
+    const id = files[0].slice(0, -".in".length);
+    buf = readFileSync(`/input/${files[0]}`);
+    outPath = `/output/${id}.out`;
+  } else {
+    buf = readFileSync(0);
+  }
+} catch {
+  buf = readFileSync(0);
+}
 const n: number = buf.length;
+let out = "";
 
 if (n > 0) {
   // Byte view of the input (Buffer element access goes through the subclass
@@ -201,7 +221,7 @@ if (n > 0) {
       }
     }
 
-    let out = "";
+    out = "";
     for (let k = 0; k < top.length; k++) {
       const s = top[k];
       const o = offs[s];
@@ -210,6 +230,14 @@ if (n > 0) {
       for (let j = 0; j < L; j++) scratch[j] = T[u8[o + j]];
       out += scratch.toString("latin1") + " " + cnts[s] + "\n";
     }
-    writeSync(1, out);
   }
+}
+
+// Single final write: to /output/<id>.out on the grader (even when empty —
+// no words means an empty answer file), else to stdout.
+if (outPath !== null) {
+  mkdirSync("/output", { recursive: true });
+  writeFileSync(outPath, out);
+} else if (out !== "") {
+  writeSync(1, out);
 }
